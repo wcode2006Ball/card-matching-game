@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>吉卜力漫畫風 - 卡牌配對遊戲</title>
+    <style>
+        /* 吉卜力自然色系與漫畫風格設定 */
+        :root {
+            --ghibli-green: #7cb342;
+            --ghibli-sky: #81d4fa;
+            --ghibli-wood: #8d6e63;
+            --comic-border: #2c3e50;
+        }
+
+        body {
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            background-color: #e8f5e9;
+            background-image: radial-gradient(var(--ghibli-sky) 10%, transparent 11%);
+            background-size: 20px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            color: var(--comic-border);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            text-shadow: 3px 3px 0px white, -1px -1px 0 white, 1px -1px 0 white, -1px 1px 0 white, 1px 1px 0 white;
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+        }
+
+        .stats {
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+            font-weight: bold;
+            background: white;
+            padding: 10px 20px;
+            border: 3px solid var(--comic-border);
+            border-radius: 20px;
+            box-shadow: 4px 4px 0px var(--comic-border);
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 100px);
+            grid-gap: 15px;
+            perspective: 1000px;
+        }
+
+        .card {
+            width: 100px;
+            height: 140px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .card.flip {
+            transform: rotateY(180deg);
+        }
+
+        /* 漫畫風卡牌共通樣式 */
+        .card-face, .card-back {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 3rem;
+            border: 3px solid var(--comic-border);
+            border-radius: 12px;
+            box-shadow: 4px 4px 0px var(--comic-border);
+            background-color: white;
+        }
+
+        /* 卡背設計：森林綠底色 + 樹葉符號 */
+        .card-back {
+            background-color: var(--ghibli-green);
+            background-image: linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.1) 75%, transparent 75%, transparent);
+            background-size: 20px 20px;
+        }
+        
+        .card-back::after {
+            content: "🍃";
+            font-size: 2.5rem;
+        }
+
+        /* 卡面設計 */
+        .card-face {
+            transform: rotateY(180deg);
+            background-color: #fff9c4; /* 柔和的黃色底 */
+        }
+
+        button {
+            margin-top: 30px;
+            padding: 10px 25px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            font-weight: bold;
+            color: white;
+            background-color: var(--ghibli-wood);
+            border: 3px solid var(--comic-border);
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 4px 4px 0px var(--comic-border);
+            transition: all 0.1s;
+        }
+
+        button:active {
+            transform: translate(4px, 4px);
+            box-shadow: 0px 0px 0px var(--comic-border);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>吉卜力森林配對</h1>
+    <div class="stats">步數：<span id="moves">0</span></div>
+    
+    <div class="game-board" id="game-board"></div>
+
+    <button onclick="resetGame()">重新開始遊戲</button>
+
+    <script>
+        const board = document.getElementById('game-board');
+        const movesDisplay = document.getElementById('moves');
+        
+        // 代表吉卜力意象的卡牌內容（可替換為 <img> 標籤放入你設計的圖檔）
+        const symbols = ['🌱', '🔥', '☁️', '🧹', '🐱', '👻', '🎩', '🏰'];
+        let cards = [...symbols, ...symbols];
+        
+        let hasFlippedCard = false;
+        let lockBoard = false;
+        let firstCard, secondCard;
+        let moves = 0;
+        let matchedPairs = 0;
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function createBoard() {
+            cards = shuffle(cards);
+            board.innerHTML = '';
+            cards.forEach(symbol => {
+                const cardElement = document.createElement('div');
+                cardElement.classList.add('card');
+                cardElement.dataset.symbol = symbol;
+
+                cardElement.innerHTML = `
+                    <div class="card-back"></div>
+                    <div class="card-face">${symbol}</div>
+                `;
+
+                cardElement.addEventListener('click', flipCard);
+                board.appendChild(cardElement);
+            });
+        }
+
+        function flipCard() {
+            if (lockBoard) return;
+            if (this === firstCard) return;
+
+            this.classList.add('flip');
+
+            if (!hasFlippedCard) {
+                // 第一次點擊
+                hasFlippedCard = true;
+                firstCard = this;
+                return;
+            }
+
+            // 第二次點擊
+            secondCard = this;
+            updateMoves();
+            checkForMatch();
+        }
+
+        function updateMoves() {
+            moves++;
+            movesDisplay.innerText = moves;
+        }
+
+        function checkForMatch() {
+            let isMatch = firstCard.dataset.symbol === secondCard.dataset.symbol;
+
+            if (isMatch) {
+                disableCards();
+                matchedPairs++;
+                if (matchedPairs === symbols.length) {
+                    setTimeout(() => alert(`太棒了！你用了 ${moves} 步完成遊戲！`), 500);
+                }
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+            resetBoard();
+        }
+
+        function unflipCards() {
+            lockBoard = true;
+            setTimeout(() => {
+                firstCard.classList.remove('flip');
+                secondCard.classList.remove('flip');
+                resetBoard();
+            }, 1000); // 卡牌翻轉停留時間
+        }
+
+        function resetBoard() {
+            [hasFlippedCard, lockBoard] = [false, false];
+            [firstCard, secondCard] = [null, null];
+        }
+
+        function resetGame() {
+            moves = 0;
+            matchedPairs = 0;
+            movesDisplay.innerText = moves;
+            resetBoard();
+            createBoard();
+        }
+
+        // 初始化遊戲
+        createBoard();
+    </script>
+</body>
+</html>
